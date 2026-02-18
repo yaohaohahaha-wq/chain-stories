@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>链上故事 · 互动小说</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@400;600;700&display=swap');
+:root {
+  --bg:#0a0e14;--bg2:#0f1419;--bg3:#151b23;--border:#1e2833;
+  --green:#00ff88;--green-dim:#00cc6a;--green-bg:rgba(0,255,136,0.06);
+  --red:#ff3366;--cyan:#00d4ff;--yellow:#ffd700;--purple:#c678dd;--orange:#ff9940;
+  --text:#c5cdd8;--text-dim:#5a6a7a;--text-bright:#e8ecf1;
+  --mono:'JetBrains Mono',monospace;--sans:'Noto Sans SC',sans-serif;--serif:'Noto Serif SC',serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh}
+
+/* ===== HUD TOP BAR ===== */
+#hud{position:fixed;top:0;left:0;right:0;height:36px;background:rgba(10,14,20,0.95);border-bottom:1px solid var(--border);z-index:50;display:flex;align-items:center;padding:0 20px;font-family:var(--mono);font-size:0.7rem;gap:20px;backdrop-filter:blur(10px)}
+.hud-title{color:var(--text-bright);font-weight:500;letter-spacing:0.05em}
+.hud-sep{color:var(--border)}
+.hud-stat{display:flex;align-items:center;gap:5px}
+.hud-stat .label{color:var(--text-dim)}
+.hud-stat .val{font-weight:700}
+.hud-stat .val.green{color:var(--green)}.hud-stat .val.cyan{color:var(--cyan)}.hud-stat .val.yellow{color:var(--yellow)}
+
+/* ===== STORY READING MODE ===== */
+#storyContainer{
+  max-width:720px;margin:0 auto;padding:80px 24px 120px;
+}
+.chapter-header{
+  text-align:center;padding:80px 0 60px;opacity:0;transform:translateY(30px);
+  transition:opacity 1s,transform 1s;
+}
+.chapter-header.visible{opacity:1;transform:translateY(0)}
+.chapter-header h1{font-size:2.2rem;color:var(--text-bright);letter-spacing:0.12em;font-weight:700;margin-bottom:8px}
+.chapter-header .sub{font-family:var(--mono);font-size:0.75rem;color:var(--cyan);letter-spacing:0.3em}
+.chapter-header .date{font-family:var(--mono);font-size:0.7rem;color:var(--text-dim);margin-top:12px}
+
+/* Story paragraphs */
+.story-block{
+  opacity:0;transform:translateY(20px);
+  transition:opacity 0.8s ease,transform 0.8s ease;
+  margin-bottom:0;
+}
+.story-block.visible{opacity:1;transform:translateY(0)}
+
+.story-block p{
+  font-family:var(--serif);font-size:1.05rem;line-height:2.1;
+  color:var(--text-bright);text-indent:2em;margin-bottom:1.4em;
+}
+.story-block p.no-indent{text-indent:0}
+.story-block p.quote{
+  text-indent:0;padding:16px 20px;margin:20px 0 24px;
+  background:rgba(0,212,255,0.04);border-left:3px solid var(--cyan);
+  font-family:var(--mono);font-size:0.9rem;line-height:1.9;color:var(--cyan);
+}
+.story-block p.thought{
+  color:var(--cyan);font-style:italic;
+}
+.story-block p.emphasis{
+  text-indent:0;text-align:center;font-weight:700;font-size:1.15rem;
+  color:var(--yellow);margin:32px 0;letter-spacing:0.05em;
+}
+
+/* Dividers */
+.story-divider{
+  text-align:center;margin:40px 0;color:var(--border);font-family:var(--mono);
+  font-size:0.8rem;letter-spacing:0.5em;
+  opacity:0;transition:opacity 0.8s;
+}
+.story-divider.visible{opacity:1}
+
+/* Dialog style */
+.dialog-line{
+  opacity:0;transform:translateY(15px);
+  transition:opacity 0.6s,transform 0.6s;
+  margin-bottom:16px;
+}
+.dialog-line.visible{opacity:1;transform:translateY(0)}
+.dialog-line .speaker{
+  font-family:var(--mono);font-size:0.75rem;font-weight:700;
+  letter-spacing:0.05em;margin-bottom:4px;
+}
+.dialog-line .speaker.chen{color:var(--cyan)}
+.dialog-line .speaker.narrator{color:var(--text-dim)}
+.dialog-line .line-text{
+  font-family:var(--serif);font-size:1.05rem;line-height:2;color:var(--text-bright);
+}
+
+/* Info boxes - technical explanations */
+.info-box{
+  background:var(--bg2);border:1px solid var(--border);border-radius:8px;
+  padding:20px 24px;margin:28px 0;
+  opacity:0;transform:translateY(20px);transition:opacity 0.8s,transform 0.8s;
+}
+.info-box.visible{opacity:1;transform:translateY(0)}
+.info-box h4{font-family:var(--mono);font-size:0.8rem;color:var(--green);margin-bottom:12px;letter-spacing:0.08em}
+.info-box p{font-size:0.95rem;line-height:1.9;color:var(--text);margin-bottom:10px;text-indent:0}
+.info-box code{font-family:var(--mono);font-size:0.85rem;color:var(--cyan);background:rgba(0,212,255,0.08);padding:2px 6px;border-radius:3px}
+.info-box .formula{
+  font-family:var(--mono);text-align:center;font-size:1rem;
+  color:var(--yellow);padding:12px;margin:12px 0;
+  background:rgba(255,215,0,0.05);border-radius:4px;
+}
+
+/* Notebook scrawl */
+.notebook{
+  background:var(--bg3);border:1px solid var(--border);border-radius:8px;
+  padding:20px 24px;margin:28px 0;font-family:var(--mono);font-size:0.85rem;
+  line-height:2;color:var(--text);
+  opacity:0;transform:translateY(20px);transition:opacity 0.8s,transform 0.8s;
+}
+.notebook.visible{opacity:1;transform:translateY(0)}
+.notebook .title{color:var(--yellow);font-weight:700;margin-bottom:8px}
+.notebook ol{padding-left:20px}
+.notebook li{margin-bottom:4px}
+.notebook .underline{
+  border-top:1px solid var(--border);margin-top:12px;padding-top:12px;
+  color:var(--green);font-weight:700;
+}
+
+/* ===== CHALLENGE SECTION (inline) ===== */
+.challenge-section{
+  margin:48px -24px;padding:32px 24px;
+  background:rgba(255,51,102,0.03);
+  border-top:1px solid rgba(255,51,102,0.2);
+  border-bottom:1px solid rgba(255,51,102,0.2);
+  opacity:0;transform:translateY(20px);transition:opacity 0.8s,transform 0.8s;
+}
+.challenge-section.visible{opacity:1;transform:translateY(0)}
+.challenge-header{
+  display:flex;align-items:center;gap:12px;margin-bottom:20px;
+}
+.challenge-header .badge{
+  font-family:var(--mono);font-size:0.7rem;padding:4px 12px;
+  background:rgba(255,51,102,0.15);border:1px solid var(--red);
+  color:var(--red);border-radius:4px;letter-spacing:0.1em;
+}
+.challenge-header h3{font-size:1.1rem;color:var(--text-bright)}
+.challenge-desc{font-size:0.95rem;line-height:1.8;color:var(--text);margin-bottom:20px}
+.challenge-desc strong{color:var(--yellow)}
+
+/* Auction simulator */
+.auction-sim{
+  background:var(--bg2);border:1px solid var(--border);border-radius:8px;
+  overflow:hidden;
+}
+.auction-hud{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:10px 16px;border-bottom:1px solid var(--border);
+  background:rgba(15,20,25,0.95);font-family:var(--mono);font-size:0.75rem;
+}
+.auction-hud .stat .label{color:var(--text-dim)}
+.auction-hud .stat .val{font-weight:700;margin-left:4px}
+.auction-grid{
+  display:grid;grid-template-columns:1fr 1fr;gap:0;min-height:300px;
+}
+.auction-panel{padding:16px;border-right:1px solid var(--border)}
+.auction-panel:last-child{border-right:none}
+.auction-panel h4{
+  font-family:var(--mono);font-size:0.7rem;color:var(--text-dim);
+  letter-spacing:0.1em;margin-bottom:12px;text-transform:uppercase;
+}
+
+/* Auction cards */
+.auction-card{
+  background:var(--bg);border:1px solid var(--border);border-radius:6px;
+  padding:12px;margin-bottom:10px;transition:border-color 0.3s;
+}
+.auction-card.active{border-color:var(--cyan)}
+.auction-card.won{border-color:var(--green);background:rgba(0,255,136,0.03)}
+.auction-card.lost{border-color:var(--red);opacity:0.5}
+.auction-card .ac-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.auction-card .ac-id{font-family:var(--mono);font-size:0.7rem;color:var(--cyan)}
+.auction-card .ac-timer{font-family:var(--mono);font-size:0.7rem;color:var(--yellow)}
+.auction-card .ac-info{font-size:0.85rem;line-height:1.6;color:var(--text)}
+.auction-card .ac-info strong{color:var(--text-bright)}
+.auction-card .ac-bid-row{display:flex;gap:8px;margin-top:10px;align-items:center}
+.auction-card input{
+  flex:1;background:var(--bg2);border:1px solid var(--border);border-radius:4px;
+  padding:6px 10px;font-family:var(--mono);font-size:0.8rem;color:var(--text-bright);
+  outline:none;
+}
+.auction-card input:focus{border-color:var(--cyan)}
+.auction-card .bid-btn{
+  font-family:var(--mono);font-size:0.75rem;padding:6px 14px;
+  background:rgba(0,255,136,0.08);border:1px solid var(--green);
+  color:var(--green);border-radius:4px;cursor:pointer;white-space:nowrap;
+}
+.auction-card .bid-btn:hover{background:rgba(0,255,136,0.18)}
+.auction-card .bid-btn:disabled{opacity:0.3;cursor:default}
+
+/* Gas slider */
+.gas-control{margin-bottom:16px}
+.gas-control label{font-family:var(--mono);font-size:0.75rem;color:var(--text-dim);display:block;margin-bottom:6px}
+.gas-control input[type=range]{width:100%;accent-color:var(--orange)}
+.gas-val{font-family:var(--mono);font-size:0.85rem;color:var(--orange);font-weight:700}
+
+/* Log panel */
+.auction-log{
+  max-height:200px;overflow-y:auto;padding:8px 12px;font-family:var(--mono);
+  font-size:0.75rem;line-height:1.7;background:var(--bg);border-top:1px solid var(--border);
+}
+.auction-log::-webkit-scrollbar{width:4px}
+.auction-log::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.al-ok{color:var(--green)}.al-err{color:var(--red)}.al-warn{color:var(--yellow)}
+.al-info{color:var(--cyan)}.al-dim{color:var(--text-dim)}
+
+/* Results */
+.auction-result{
+  padding:20px;text-align:center;display:none;
+}
+.auction-result.show{display:block}
+.auction-result h3{color:var(--green);font-size:1.2rem;margin-bottom:8px}
+.auction-result .profit{font-family:var(--mono);font-size:1.8rem;color:var(--green);margin:12px 0}
+.auction-result .detail{font-size:0.9rem;color:var(--text);line-height:1.8}
+
+/* ===== CODE MODE (Chapter 2) ===== */
+#ch2Section{display:none}
+.code-pane{background:var(--bg2);border:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;border-radius:8px;margin-bottom:12px}
+.code-pane-head{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid var(--border);background:rgba(15,20,25,0.95);min-height:34px}
+.code-pane-head .dots{display:flex;gap:5px}
+.code-pane-head .dot{width:9px;height:9px;border-radius:50%}
+.dot-r{background:#ff5f56}.dot-y{background:#ffbd2e}.dot-g{background:#27c93f}
+.code-pane-head .title{font-family:var(--mono);font-size:0.7rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.1em}
+.target-label{color:var(--cyan)!important}
+.exploit-label{color:var(--red)!important}
+.code-pane-body{flex:1;overflow:auto;position:relative}
+#targetCode{padding:12px;font-family:var(--mono);font-size:0.8rem;line-height:1.7;white-space:pre;overflow:auto;color:var(--text);max-height:500px}
+#targetCode .kw{color:var(--purple)}.cm{color:#5c6370;font-style:italic}.fn{color:#61afef}.tp{color:var(--cyan)}.str{color:#98c379}.num{color:#d19a66}.warn{color:var(--yellow);font-style:normal}
+
+.action-btns{display:flex;gap:8px;align-items:center}
+.abtn{font-family:var(--mono);font-size:0.7rem;padding:5px 14px;border-radius:4px;cursor:pointer;border:1px solid;transition:all 0.2s;background:none}
+.abtn-compile{border-color:var(--border);color:var(--text-dim)}
+.abtn-compile:hover{border-color:var(--cyan);color:var(--cyan)}
+.abtn-run{border-color:var(--red);color:var(--red);background:rgba(255,51,102,0.08)}
+.abtn-run:hover{background:rgba(255,51,102,0.18)}
+
+#termOutput{max-height:200px;overflow-y:auto;padding:10px 14px;font-family:var(--mono);font-size:0.75rem;line-height:1.7;background:var(--bg)}
+#termOutput::-webkit-scrollbar{width:4px}#termOutput::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.tl{padding:1px 0}.tl.ok{color:var(--green)}.tl.err{color:var(--red)}.tl.warn{color:var(--yellow)}.tl.info{color:var(--cyan)}.tl.dim{color:var(--text-dim)}.tl.big{color:var(--green);font-weight:700;font-size:0.85rem}
+
+/* Next chapter button */
+.next-chapter{
+  display:inline-block;font-family:var(--mono);font-size:0.85rem;
+  padding:12px 32px;border:1px solid var(--cyan);color:var(--cyan);
+  border-radius:6px;cursor:pointer;margin-top:20px;transition:all 0.3s;
+  background:rgba(0,212,255,0.05);
+}
+.next-chapter:hover{background:rgba(0,212,255,0.15);box-shadow:0 0 20px rgba(0,212,255,0.1)}
+
+/* Footer */
+.story-footer{
+  text-align:center;padding:60px 0 40px;
+  font-family:var(--mono);font-size:0.7rem;color:var(--text-dim);line-height:2;
+}
+
+/* Win overlay for ch2 */
+#winOverlay{display:none;position:fixed;inset:0;z-index:100;background:rgba(0,0,0,0.9);align-items:center;justify-content:center}
+#winOverlay.show{display:flex}
+.win-box{background:var(--bg2);border:2px solid var(--green);border-radius:12px;padding:40px 50px;text-align:center;max-width:560px;box-shadow:0 0 80px rgba(0,255,136,0.12)}
+.win-box h2{color:var(--green);font-size:1.4rem;margin-bottom:12px}
+.win-box .loot{font-family:var(--mono);font-size:2rem;color:var(--green);margin:16px 0}
+.win-story{font-family:var(--serif);font-size:0.95rem;line-height:1.9;color:var(--text);text-align:left;margin:20px 0;padding:20px;background:var(--bg);border-radius:8px;border-left:3px solid var(--green)}
+.win-close{font-family:var(--mono);font-size:0.8rem;padding:10px 30px;background:var(--green-bg);border:1px solid var(--green);color:var(--green);border-radius:5px;cursor:pointer;margin-top:16px}
+
+/* Responsive */
+@media(max-width:700px){
+  #storyContainer{padding:60px 16px 80px}
+  .auction-grid{grid-template-columns:1fr}
+  .auction-panel{border-right:none;border-bottom:1px solid var(--border)}
+}
+</style>
+</head>
+<body>
+
+<!-- HUD -->
+<div id="hud">
+  <span class="hud-title">链上故事</span>
+  <span class="hud-sep">|</span>
+  <span class="hud-title" style="color:var(--cyan)" id="hudChapter">第一章 · 零元拍卖</span>
+  <span class="hud-sep">|</span>
+  <div class="hud-stat"><span class="label">DAI:</span><span class="val green" id="hudDai">3,000</span></div>
+  <div class="hud-stat"><span class="label">ETH:</span><span class="val cyan" id="hudEth">0</span></div>
+  <div class="hud-stat"><span class="label">利润:</span><span class="val yellow" id="hudProfit">$0</span></div>
+</div>
+
+<!-- MAIN CONTENT -->
+<div id="storyContainer">
+
+  <!-- ========== CHAPTER 1 ========== -->
+  <div class="chapter-header" id="ch1Title">
+    <h1>零 元 拍 卖</h1>
+    <div class="sub">CHAPTER 01 · ZERO-BID AUCTION</div>
+    <div class="date">2020.03.12 — 黑色星期四</div>
+  </div>
+
+  <div class="story-block" data-delay="200">
+    <p>陈默记得很清楚，他的第一笔DeFi收入是一千四百美金。</p>
+    <p>不是做多赚的，不是做空赚的，是捡的。</p>
+  </div>
+
+  <div class="story-divider">· · ·</div>
+
+  <div class="story-block">
+    <p>2020年3月12号，后来人们叫它"黑色星期四"。比特币在二十四小时内从八千美金跌到三千八。跌幅超过50%。合约市场连环爆仓，光BitMEX一家就清算了将近十亿美金的多单。有人在微信群里发仓位截图，一百万进去，出来剩三千块，说"够买条烟"。有人直接把群名改成了"散户互助会"。</p>
+    <p>陈默当时在国内读研二，手里所有积蓄加起来不到两万人民币。他没有任何仓位——准确地说，他连交易所账户都没怎么用过。他是那种对DeFi"只看不摸"的人，关注了一堆推特大V，在群里潜水看大家讨论，但自己从没下过场。</p>
+    <p>那天晚上他刷推特刷到凌晨两点，不是因为焦虑，是因为好看。像看灾难片一样，你知道跟你没关系，但你就是移不开眼。</p>
+  </div>
+
+  <div class="story-block">
+    <p>然后他看到了一条推文。</p>
+    <p>有人截了一张MakerDAO清算拍卖的链上记录。截图里有一笔交易：竞标者出价0 DAI，赢得了价值四万多美金的ETH。</p>
+    <p class="emphasis">零。</p>
+    <p>陈默以为是P的图。他去Etherscan上查了那笔交易。是真的。</p>
+  </div>
+
+  <div class="story-divider">· · ·</div>
+
+  <div class="story-block">
+    <p>要理解这件事，得先说说MakerDAO是怎么运作的。</p>
+    <p>陈默当时对MakerDAO的理解还比较模糊，所以他现场查了两个小时的文档和教程。后来他经常跟人说，那两个小时是他回报率最高的学习——虽然他当时不知道。</p>
+  </div>
+
+  <div class="info-box">
+    <h4>📖 MakerDAO 超额抵押借贷</h4>
+    <p>你有一个ETH，值两千美金。你把它锁进MakerDAO的智能合约里当抵押品，系统让你借出最多1333个DAI（DAI是稳定币，锚定一美金）。</p>
+    <div class="formula">抵押品价值 ≥ 借款额 × 150%</div>
+    <p>这就像去典当行。你拿一块值两千的金表去当，当铺最多给你一千三。多出来的七百块是安全垫——万一金价跌了，当铺还有空间把你的金表卖掉回本。</p>
+    <p>如果ETH跌了，你的抵押率低于150%，MakerDAO就会把你的ETH拿去<strong>拍卖</strong>——英式拍卖，价高者得。正常情况下，套利机器人会争相出价，拍卖价接近市场价。</p>
+  </div>
+
+  <div class="story-block">
+    <p>但3月12号不是正常情况。</p>
+  </div>
+
+  <div class="info-box">
+    <h4>⛽ Gas：以太坊的"手续费"</h4>
+    <p>Gas是以太坊上做任何操作的手续费，由供需决定。3.12那天，ETH暴跌引发海量清算操作，以太坊网络堵成一锅粥。</p>
+    <div class="formula">Gas：20 Gwei → 1000+ Gwei（暴涨50倍）</div>
+    <p>一笔普通转账可能要花几十美金手续费。参与清算拍卖的交易更复杂，一笔可能要几百美金。</p>
+    <p>大部分套利机器人的Gas出价策略跟不上这种暴涨——它们的默认逻辑是"出比当前Gas高一点点的价"，但Gas涨得太快，机器人出的Gas还没广播出去就已经太低了。</p>
+  </div>
+
+  <div class="story-block">
+    <p><strong>结果就是：清算拍卖照常开启，但参与竞标的人急剧减少。</strong>很多拍卖只有一两个竞标者。甚至有的拍卖，从头到尾只有一个人出价。</p>
+    <p>一个人出价意味着没有竞争。没有竞争意味着你可以出最低价。</p>
+    <p>那一天，MakerDAO的清算拍卖中总共有大约830万美金的ETH被以接近零的价格拍走。</p>
+  </div>
+
+  <div class="story-divider">· · ·</div>
+
+  <div class="story-block">
+    <p>陈默在凌晨三点才搞明白这件事的原理。他花了半小时读MakerDAO的拍卖合约代码（读不太懂，主要靠别人的分析文章），又花了一个小时学怎么跟合约交互。</p>
+    <p>他知道最肥的那波已经过去了——零元拍卖的消息已经传开，更多人涌进来竞标，价格在回归正常。但市场还在跌，Gas还是很高，小额拍卖的竞争没那么激烈。</p>
+    <p>他凑了大概三千美金等值的DAI——这是他在一个DEX上用手里的一点ETH换的——然后开始蹲拍卖。</p>
+  </div>
+
+  <div class="story-block">
+    <p class="thought">现在轮到你了。</p>
+    <p class="thought">你就是凌晨三点的陈默。手里3000 DAI，面前是一系列正在进行的MakerDAO清算拍卖。Gas疯涨，机器人在失灵，但窗口正在关闭——越来越多人涌进来了。</p>
+    <p class="thought">出价、设Gas、抢拍卖。看看你能赚多少。</p>
+  </div>
+
+  <!-- ===== CHALLENGE: AUCTION SIMULATOR ===== -->
+  <div class="challenge-section" id="auctionChallenge">
+    <div class="challenge-header">
+      <span class="badge">⚡ CTF CHALLENGE</span>
+      <h3>MakerDAO 清算拍卖</h3>
+    </div>
+    <div class="challenge-desc">
+      你有 <strong>3,000 DAI</strong>。下面是正在进行的清算拍卖——被清算的ETH抵押品。<br>
+      设定你的 <strong>Gas价格</strong>（太低矿工不打包，太高白花钱）和 <strong>出价金额</strong>，跟机器人抢拍。<br>
+      目标：<strong>净赚 ≥ $1,000</strong>（扣除Gas费后）
+    </div>
+
+    <div class="auction-sim">
+      <div class="auction-hud">
+        <div class="stat"><span class="label">余额:</span><span class="val" style="color:var(--green)" id="aDai">3,000 DAI</span></div>
+        <div class="stat"><span class="label">ETH价格:</span><span class="val" style="color:var(--red)" id="aEthPrice">$118</span><span style="color:var(--red);font-size:0.65rem;margin-left:4px">▼ 暴跌中</span></div>
+        <div class="stat"><span class="label">Gas:</span><span class="val" style="color:var(--orange)" id="aGasDisplay">200 Gwei</span></div>
+        <div class="stat"><span class="label">已赚:</span><span class="val" style="color:var(--yellow)" id="aProfit">$0</span></div>
+      </div>
+
+      <div style="padding:12px 16px;border-bottom:1px solid var(--border)">
+        <div class="gas-control">
+          <label>⛽ 你的Gas出价: <span class="gas-val" id="gasVal">200 Gwei</span>
+            <span style="color:var(--text-dim);font-weight:400"> (当前网络: ~<span id="netGas">450</span> Gwei)</span>
+          </label>
+          <input type="range" id="gasSlider" min="20" max="800" value="200" oninput="updateGas(this.value)">
+          <div style="display:flex;justify-content:space-between;font-size:0.65rem;color:var(--text-dim);font-family:var(--mono)">
+            <span>20 便宜(可能不打包)</span><span>800 贵(肯定打包)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="auction-grid">
+        <div class="auction-panel">
+          <h4>📋 可竞拍</h4>
+          <div id="auctionList"></div>
+        </div>
+        <div class="auction-panel">
+          <h4>📜 拍卖日志</h4>
+          <div class="auction-log" id="auctionLog">
+            <div class="al-info">[03:12] 你打开了MakerDAO清算面板...</div>
+            <div class="al-warn">[03:12] ⚠ 网络极度拥堵 Gas &gt; 400 Gwei</div>
+            <div class="al-dim">[03:12] 等待新的清算拍卖...</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="auction-result" id="auctionResult"></div>
+    </div>
+  </div>
+
+  <!-- POST-CHALLENGE STORY -->
+  <div class="story-block" id="postChallenge" style="display:none">
+    <p>折腾到早上六点。窗外的天还是黑的——三月的中国，六点才刚蒙蒙亮。</p>
+    <p>陈默靠在椅背上，看着Etherscan上自己的交易记录。几笔小拍卖，有赢有输，Gas花了不少。净赚一千出头。</p>
+    <p>一千多美金。在后来的币圈故事里，这个数字可笑地小。和那些零元拍走几十万的人比，他就是个捡了地上一毛钱的路人。</p>
+    <p>但陈默不这么看。</p>
+  </div>
+
+  <div class="story-divider" id="postDiv" style="display:none">· · ·</div>
+
+  <div class="story-block" id="postReflection" style="display:none">
+    <p>第二天他没有继续参与拍卖。市场在修复，Gas在降，MakerDAO社区紧急投票改了拍卖参数——加了最低出价限制，延长了拍卖时间。漏洞补上了。窗口关了。</p>
+    <p>陈默坐在宿舍的椅子上回看了一遍昨晚的操作记录。他在一个本子上写了几行字：</p>
+  </div>
+
+  <div class="notebook" id="postNotebook" style="display:none">
+    <div class="title">📓 陈默的笔记</div>
+    <ol>
+      <li>大跌 → 清算潮 → 拍卖机会</li>
+      <li>Gas暴涨 → 机器人失灵 → 竞争减少 → 拍卖价格偏离</li>
+      <li>窗口很短，可能只有几个小时</li>
+      <li>核心不是"胆子大"，是"理解机制"——你得知道拍卖怎么运作才能参与</li>
+      <li>下次提前准备：DAI要提前备好，拍卖脚本要写好，Gas策略要灵活</li>
+    </ol>
+    <div class="underline">"系统崩溃的时候，规则会失效。规则失效的地方，就是钱。"</div>
+  </div>
+
+  <div class="story-block" id="postPrepare" style="display:none">
+    <p>他想来想去，觉得他跟那些赚大钱的人差距在三个地方：</p>
+    <p><strong>一是准备。</strong>那些赚大钱的人，手里在事发之前就有大量的DAI。陈默手里没有DAI，他得先去DEX换，换完才能去竞标，来回折腾浪费了至少一个小时。</p>
+    <p><strong>二是工具。</strong>人家有写好的清算机器人，Gas策略是自动调的。陈默是手动操作，在Etherscan上一笔一笔发交易，慢得像用算盘跟计算器比赛。</p>
+    <p><strong>三是信息。</strong>有人在第一时间就知道了清算拍卖出了问题。陈默是刷推特看到别人截图才知道的，信息延迟至少一两个小时。</p>
+    <p>准备、工具、信息。这三个词后来变成了陈默搬砖事业的三条命脉。</p>
+  </div>
+
+  <div class="story-block" id="postHelsinki" style="display:none">
+    <p>那个三月过完之后，他做了两件事：在Coinbase、币安、火币、FTX四个交易所做好了KYC；写了一个简单的价格监控脚本——Python，很粗糙，每隔十秒拉一下价格，如果价差超过2%就发通知。</p>
+    <p>后来他去了芬兰读博。行李箱里除了冬衣和论文资料，还有那台跑着监控脚本的旧笔记本。</p>
+    <p>在赫尔辛基的头几个月很安静。他住在大学附近的一间二十多平的studio，月租五百五十欧。芬兰的冬天下午三点就天黑了，他经常裹着毛毯坐在电脑前，一边看论文一边盯着监控脚本的终端输出。</p>
+    <p>屏幕上不停滚动的数字。BTC 19,200 — 19,205 — 19,198。ETH 1,350 — 1,348 — 1,351。价差0.02%，0.03%，0.01%。</p>
+    <p>无聊。平静。像心电图一样规律的数字。</p>
+    <p>他知道这种平静不会一直持续。</p>
+    <p class="emphasis">2022年5月7号，晚上十一点，脚本响了。</p>
+  </div>
+
+  <div style="text-align:center;padding:40px 0;display:none" id="nextChapterBtn">
+    <div class="next-chapter" onclick="loadChapter2()">第二章：死亡螺旋 →</div>
+  </div>
+
+  <div class="story-footer" id="ch1Footer" style="display:none">
+    <p>本文人物虚构。3.12黑色星期四及MakerDAO零元拍卖事件基于2020年3月12日真实事件。</p>
+    <p>当天MakerDAO清算拍卖中约830万美金ETH被以接近零价格拍走，后经社区投票修复拍卖机制。</p>
+  </div>
+
+</div><!-- storyContainer -->
+
+<!-- WIN overlay for ch2 -->
+<div id="winOverlay">
+  <div class="win-box">
+    <h2>✅ 挑战通过</h2>
+    <div class="loot" id="winLoot">+9,600,000 DAI</div>
+    <div class="win-story">
+      <p style="text-indent:2em;margin-bottom:12px">陈默把笔记本电脑合上了。不是关机，是合上。屏幕黑了，他坐在黑暗里。</p>
+      <p style="text-indent:2em;margin-bottom:12px">窗外是赫尔辛基三月的黑夜。测试网上跑通了。数字和协议里的TVL几乎一样。</p>
+      <p style="text-indent:2em;margin-bottom:0"><strong style="color:var(--yellow)">一亿九千七百万美元。</strong></p>
+    </div>
+    <p>报告拿赏金？执行拿两亿？还是假装什么都没看到？<br><strong style="color:var(--green)">请继续第三章：十二秒</strong></p>
+    <button class="win-close" onclick="document.getElementById('winOverlay').classList.remove('show')">关闭</button>
+  </div>
+</div>
+
+<!-- Scripts -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+<script>
+// ==================== SCROLL REVEAL ====================
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('visible') });
+}, {threshold:0.15, rootMargin:'0px 0px -50px 0px'});
+
+document.querySelectorAll('.story-block,.story-divider,.info-box,.notebook,.challenge-section,.chapter-header').forEach(el => observer.observe(el));
+
+// ==================== AUCTION SIMULATOR ====================
+const AUCTIONS_DATA = [
+  {id:'#4291', ethAmount:3.2, ethValue:378, minBid:0, bots:1, botMaxBid:120, botGas:180, time:45},
+  {id:'#4293', ethAmount:8.5, ethValue:1003, minBid:0, bots:3, botMaxBid:850, botGas:350, time:60},
+  {id:'#4295', ethAmount:2.1, ethValue:248, minBid:0, bots:0, botMaxBid:0, botGas:0, time:30},
+  {id:'#4297', ethAmount:5.7, ethValue:673, minBid:0, bots:2, botMaxBid:500, botGas:280, time:50},
+  {id:'#4299', ethAmount:12.0, ethValue:1416, minBid:0, bots:4, botMaxBid:1200, botGas:500, time:70},
+  {id:'#4301', ethAmount:1.8, ethValue:212, minBid:0, bots:1, botMaxBid:80, botGas:150, time:35},
+];
+
+let playerDai = 3000;
+let playerProfit = 0;
+let gasPrice = 200;
+let netGas = 450;
+let auctionsWon = 0;
+let auctionsLost = 0;
+let auctionsDone = 0;
+let ethPrice = 118;
+let currentAuctions = [];
+let auctionTimer = null;
+let challengeComplete = false;
+
+function updateGas(v) {
+  gasPrice = parseInt(v);
+  document.getElementById('gasVal').textContent = gasPrice + ' Gwei';
+  document.getElementById('aGasDisplay').textContent = gasPrice + ' Gwei';
+}
+
+function gasCostDai(gwei) {
+  // Approximate: auction tx ~300k gas, convert to DAI
+  return Math.round(gwei * 300000 * 1e-9 * ethPrice * 100) / 100;
+}
+
+function aLog(msg, cls='') {
+  const log = document.getElementById('auctionLog');
+  const t = new Date();
+  const ts = `${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
+  log.innerHTML += `<div class="${cls}">[${ts}] ${msg}</div>`;
+  log.scrollTop = log.scrollHeight;
+}
+
+function updateHud() {
+  document.getElementById('aDai').textContent = playerDai.toLocaleString() + ' DAI';
+  document.getElementById('aProfit').textContent = '$' + playerProfit.toLocaleString();
+  document.getElementById('hudDai').textContent = playerDai.toLocaleString();
+  document.getElementById('hudProfit').textContent = '$' + playerProfit.toLocaleString();
+}
+
+function renderAuctions() {
+  const list = document.getElementById('auctionList');
+  list.innerHTML = '';
+  currentAuctions.forEach((a, i) => {
+    if (a.resolved) return;
+    const card = document.createElement('div');
+    card.className = 'auction-card active';
+    card.innerHTML = `
+      <div class="ac-top">
+        <span class="ac-id">拍卖 ${a.id}</span>
+        <span class="ac-timer">⏱ ${a.timeLeft}s</span>
+      </div>
+      <div class="ac-info">
+        <strong>${a.ethAmount} ETH</strong> (市值 ~$${a.ethValue})<br>
+        当前竞标者: ${a.bots}个机器人${a.bots === 0 ? ' <span style="color:var(--green)">🎯 无竞争!</span>' : ''}
+      </div>
+      <div class="ac-bid-row">
+        <input type="number" placeholder="出价 (DAI)" id="bid_${i}" min="1" max="${playerDai}">
+        <button class="bid-btn" onclick="placeBid(${i})">出价 ⚡</button>
+      </div>
+    `;
+    list.appendChild(card);
+  });
+  if (currentAuctions.filter(a => !a.resolved).length === 0 && auctionsDone >= AUCTIONS_DATA.length) {
+    endChallenge();
+  }
+}
+
+function placeBid(idx) {
+  const a = currentAuctions[idx];
+  if (!a || a.resolved) return;
+  const bidInput = document.getElementById('bid_' + idx);
+  const bid = parseInt(bidInput.value);
+  if (!bid || bid <= 0) { aLog('❌ 输入有效出价', 'al-err'); return; }
+  if (bid > playerDai) { aLog('❌ DAI余额不足', 'al-err'); return; }
+
+  const gc = gasCostDai(gasPrice);
+  
+  // Check if gas is high enough to get included
+  const gasProbability = Math.min(1, gasPrice / (netGas * 0.8));
+  const gasIncluded = Math.random() < gasProbability;
+
+  if (!gasIncluded) {
+    aLog(`❌ 拍卖${a.id}: Gas ${gasPrice} Gwei太低，交易未被打包！(网络 ~${netGas} Gwei)`, 'al-err');
+    playerDai -= Math.round(gc * 0.3); // partial gas wasted
+    aLog(`   浪费Gas: ~$${Math.round(gc * 0.3)}`, 'al-dim');
+    updateHud();
+    return;
+  }
+
+  playerDai -= bid;
+  playerDai -= Math.round(gc);
+  aLog(`📤 拍卖${a.id}: 出价 ${bid} DAI (Gas: ~$${Math.round(gc)})`, 'al-info');
+
+  // Compete with bots
+  const botBid = a.bots > 0 ? Math.round(a.botMaxBid * (0.7 + Math.random() * 0.3)) : 0;
+  const botGasOk = a.bots > 0 ? a.botGas > netGas * 0.6 : false;
+
+  let won = false;
+  if (a.bots === 0) {
+    won = true; // No competition
+  } else if (!botGasOk) {
+    won = true; // Bot gas too low
+    aLog(`   🤖 ${a.bots}个机器人Gas不足，交易失败`, 'al-warn');
+  } else if (bid > botBid) {
+    won = true;
+    aLog(`   🤖 机器人最高出价 ${botBid} DAI — 你赢了！`, 'al-ok');
+  } else {
+    aLog(`   🤖 机器人出价 ${botBid} DAI — 你输了`, 'al-err');
+    playerDai += bid; // Refund bid (only gas lost)
+  }
+
+  if (won) {
+    const ethGot = a.ethAmount;
+    const ethValueDai = Math.round(ethGot * ethPrice);
+    const profit = ethValueDai - bid;
+    playerProfit += profit;
+    auctionsWon++;
+    aLog(`✅ 拍卖${a.id}: 赢得 ${ethGot} ETH (值$${ethValueDai})，花${bid} DAI，利润 +$${profit}`, 'al-ok');
+    document.getElementById('hudEth').textContent = (parseFloat(document.getElementById('hudEth').textContent) + ethGot).toFixed(1);
+    // Convert ETH back to DAI for simplicity
+    playerDai += ethValueDai;
+  } else {
+    auctionsLost++;
+  }
+
+  a.resolved = true;
+  auctionsDone++;
+  updateHud();
+  renderAuctions();
+}
+
+function spawnAuction() {
+  if (auctionsDone + currentAuctions.filter(a=>!a.resolved).length >= AUCTIONS_DATA.length) return;
+  const dataIdx = auctionsDone + currentAuctions.filter(a=>!a.resolved).length;
+  if (dataIdx >= AUCTIONS_DATA.length) return;
+  
+  const d = AUCTIONS_DATA[dataIdx];
+  currentAuctions.push({...d, timeLeft: d.time, resolved: false});
+  aLog(`📢 新拍卖 ${d.id}: ${d.ethAmount} ETH (值$${d.ethValue}) — ${d.bots}个机器人竞标中`, d.bots === 0 ? 'al-ok' : 'al-warn');
+  renderAuctions();
+
+  // Tick timers
+  const tickInterval = setInterval(() => {
+    const a = currentAuctions[currentAuctions.length - 1];
+    if (a.resolved) { clearInterval(tickInterval); return; }
+    a.timeLeft--;
+    if (a.timeLeft <= 0) {
+      a.resolved = true;
+      auctionsDone++;
+      aLog(`⏰ 拍卖${a.id}已结束 — 你没有出价`, 'al-dim');
+      clearInterval(tickInterval);
+      renderAuctions();
+    } else {
+      renderAuctions();
+    }
+  }, 1000);
+}
+
+function endChallenge() {
+  if (challengeComplete) return;
+  challengeComplete = true;
+  
+  const result = document.getElementById('auctionResult');
+  const gc = gasCostDai(gasPrice);
+  const passed = playerProfit >= 1000;
+  
+  result.innerHTML = `
+    <h3 style="color:${passed ? 'var(--green)' : 'var(--yellow)'}">
+      ${passed ? '🎉 挑战通过！' : '💡 窗口关闭了'}
+    </h3>
+    <div class="profit" style="color:${passed ? 'var(--green)' : 'var(--yellow)'}">
+      ${passed ? '+' : ''}$${playerProfit.toLocaleString()}
+    </div>
+    <div class="detail">
+      赢得 ${auctionsWon} 场拍卖 / 失败 ${auctionsLost} 场<br>
+      最终余额: ${playerDai.toLocaleString()} DAI<br>
+      ${passed
+        ? '你成功在混乱中捡到了钱。陈默也是这样开始的。'
+        : '陈默当晚也只赚了一千多美金——和那些零元拍走几十万的人比，就是个路人。<br>但这是他的起点。'
+      }
+    </div>
+  `;
+  result.classList.add('show');
+  
+  // Show post-challenge story
+  setTimeout(() => {
+    ['postChallenge','postDiv','postReflection','postNotebook','postPrepare','postHelsinki','nextChapterBtn','ch1Footer'].forEach(id => {
+      const el = document.getElementById(id);
+      el.style.display = '';
+      observer.observe(el);
+    });
+  }, 1500);
+}
+
+// Start auction flow
+function startAuctions() {
+  // Fluctuate network gas
+  setInterval(() => {
+    netGas = 350 + Math.floor(Math.random() * 200);
+    document.getElementById('netGas').textContent = netGas;
+    ethPrice = 115 + Math.floor(Math.random() * 10);
+    document.getElementById('aEthPrice').textContent = '$' + ethPrice;
+  }, 3000);
+
+  // Spawn auctions gradually
+  spawnAuction();
+  let spawnIdx = 1;
+  auctionTimer = setInterval(() => {
+    if (spawnIdx >= AUCTIONS_DATA.length) { clearInterval(auctionTimer); return; }
+    spawnAuction();
+    spawnIdx++;
+  }, 8000);
+}
+
+// Auto-start when challenge section is visible
+const challengeObs = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting && !challengeComplete) {
+      startAuctions();
+      challengeObs.disconnect();
+    }
+  });
+}, {threshold:0.3});
+challengeObs.observe(document.getElementById('auctionChallenge'));
+
+// ==================== CHAPTER 2 PLACEHOLDER ====================
+function loadChapter2() {
+  alert('第二章「死亡螺旋」正在写作中，敬请期待！');
+}
+
+</script>
+</body>
+</html>
